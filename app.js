@@ -1838,6 +1838,18 @@ function viewSettings(root) {
     try { const ac = await buildBizChapters(); toast(`Your 20 ${ac ? 'Academic' : 'Business'} Korean chapters are ready.`); viewSettings(root); openCourse(DB.settings.level, 'business'); }
     catch (err) { toast(err.message, 7000); applyProfile(); b.disabled = false; b.textContent = 'Save and build my chapters'; }
   });
+  $('#s-test').addEventListener('click', async () => {
+    saveForm();
+    const out = $('#s-result'); out.innerHTML = '<span class="spinner"></span> Checking… (retries automatically if the server is busy)';
+    const check = async m => {
+      try { await geminiOnceRetry(m); return `<span style="color:var(--green);font-weight:700">● ${esc(m)} OK</span>`; }
+      catch (e) {
+        const c = e instanceof BusyError ? 'var(--amber)' : 'var(--red)';
+        return `<span style="color:${c};font-weight:700">● ${esc(m)}: ${esc(e.message)}</span>`;
+      }
+    };
+    out.innerHTML = `${await check(s.textModel)}<br>${await check(s.liteModel)}`;
+  });
   $('#s-rate').addEventListener('input', e => { $('#s-rate-v').textContent = e.target.value; });
   $('#s-voice-test').addEventListener('click', () => { saveForm(); speak('안녕하세요, 저는 민지예요. 같이 한국어 연습해요.'); });
   $('#d-export').addEventListener('click', () => {
