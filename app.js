@@ -602,7 +602,7 @@ function viewHome(root) {
   const noKey = !DB.settings.apiKey;
 
   root.innerHTML = `
-    ${noKey ? `<p class="notice" style="margin-bottom:18px">Open <a href="#/settings">Settings</a> to get started: add your Gemini API key (it is free).</p>` : ''}
+    ${noKey ? `<p class="notice" style="margin-bottom:18px">Open <a href="#/settings">Settings</a> to get started: add your Gemini API key. (You can get an API key for free.)</p>` : ''}
     ${!hasBiz() ? `<p class="notice info" style="margin-bottom:18px">Describe your job (or your major) in <a href="#/settings">Settings</a> to get 20 Business Korean or Academic Korean chapters made for you.</p>` : ''}
     ${!SR ? `<p class="notice" style="margin-bottom:18px">This browser does not support speech recognition. Please open the app in <strong>Chrome or Edge</strong>.</p>` : ''}
     <section class="hero">
@@ -855,7 +855,7 @@ function startSession(ch, meta) {
   S = {
     active: true, ch, meta, phase: 'talk',
     turns: [{ role: 'ai', text: meta.opening_line }],
-    showText: true, listener: new Listener(), timer: null,
+    showText: true, showKo: false, listener: new Listener(), timer: null,
     fix: null, fixIdx: 0, pron: [], pronIdx: 0, fixTab: 'grammar',
     quiz: null, quizStep: 0, convQ: null, conv: null, mc: null, short: null,
     scores: { conv: 0, mc: 0, short: 0 }, startedAt: new Date().toISOString()
@@ -944,6 +944,7 @@ function renderTalk(root) {
         <div class="card btn-row" style="flex-direction:column">
           <button type="button" class="btn" id="hint">Show a hint</button>
           <button type="button" class="btn" id="subs" aria-pressed="true">Subtitles on</button>
+          <button type="button" class="btn" id="trans" aria-pressed="${S.showKo}">${S.showKo ? 'Hide English' : 'Show English'}</button>
           <button type="button" class="btn" id="pause">Pause</button>
           <button type="button" class="btn btn-dark" id="to-fix">End talk, go to correction</button>
         </div>
@@ -973,6 +974,13 @@ function renderTalk(root) {
     e.currentTarget.setAttribute('aria-pressed', String(S.showText));
     drawChat();
   });
+  $('#trans').addEventListener('click', e => {
+    S.showKo = !S.showKo;
+    e.currentTarget.textContent = S.showKo ? 'Hide English' : 'Show English';
+    e.currentTarget.setAttribute('aria-pressed', String(S.showKo));
+    drawChat();
+    if (S.showKo) translateTurns();
+  });
   $('#pause').addEventListener('click', e => {
     const p = S.timer.toggle();
     e.currentTarget.textContent = p ? 'Resume' : 'Pause';
@@ -1001,6 +1009,7 @@ function drawChat(interim) {
     <div class="bubble ${t.role} ${t.role === 'ai' && !S.showText ? 'hidden-text' : ''}">
       <span class="who">${t.role === 'ai' ? 'Minji' : 'Me'}</span>
       <span class="txt">${esc(t.text)}</span>
+      ${t.role === 'ai' && S.showKo ? `<span class="ko">${t.ko ? esc(t.ko) : (t.koFail ? 'Could not get the translation.' : 'Translating…')}</span>` : ''}
       ${t.role === 'ai' ? `<div class="replay"><button type="button" class="btn btn-sm" data-replay="${i}">Replay</button></div>` : ''}
     </div>`).join('') + (interim ? `<div class="bubble me interim"><span class="who">Me</span>${esc(interim)}</div>` : '')
     + (S.failed && !interim ? `<div class="notice" style="align-self:stretch">Minji's reply did not come through. <button type="button" class="btn btn-sm btn-primary" id="retry-reply">Try again</button> or just speak again.</div>` : '');
@@ -1068,6 +1077,7 @@ async function getReply() {
     if (!S || S.phase !== 'talk') return;
     S.turns.push({ role: 'ai', text: reply.replace(/\[Elapsed[^\]]*\]/g, '').trim() });
     drawChat();
+    if (S.showKo) translateTurns();
     S.setStatus(['Speaking', 'speaking']);
     await speak(S.turns[S.turns.length - 1].text);
   } catch (e) {
@@ -1077,6 +1087,30 @@ async function getReply() {
     onGeminiWait = null;
     if (S) { S.busy = false; if (S.phase === 'talk') S.setStatus(S.failed ? ['No reply', ''] : ['Your turn', 'listening']); }
   }
+}
+
+/* Minji가 한 말을 영어로 해석 (Show English를 켰을 때만, 아직 해석 안 된 말만) */
+async function translateTurns() {
+  if (!S || S.translating) return;
+  const todo = S.turns.filter(t => t.role === 'ai' && !t.ko);
+  if (!todo.length) return;
+  S.translating = true;
+  todo.forEach(t => { t.koFail = false; });
+  try {
+    const r = await gemini({
+      model: DB.settings.liteModel, json: true, temperature: 0.2,
+      contents: [userMsg(`Translate each Korean line into natural English, keeping the meaning exact. Return JSON only: {"ko":["...", ...]} in the same order (the key is "ko" but the values are English).
+${todo.map((t, i) => `${i + 1}. ${t.text}`).join('\n')}`)]
+    });
+    (r.ko || []).forEach((k, i) => { if (todo[i] && k) todo[i].ko = String(k); });
+    todo.forEach(t => { if (!t.ko) t.koFail = true; });
+  } catch (e) {
+    todo.forEach(t => { t.koFail = true; });
+    toast(e.message);
+  } finally {
+    if (S) { S.translating = false; if (S.phase === 'talk') drawChat(); }
+  }
+  if (S && S.showKo && S.turns.some(t => t.role === 'ai' && !t.ko && !t.koFail)) translateTurns();
 }
 
 async function showHint() {
@@ -1500,14 +1534,31 @@ Return JSON only: {"meaning":0-2,"grammar":0-2,"target_used":0-1,"corrected":"co
 /* ───────────────────────── 결과 ───────────────────────── */
 function finishSession() {
   const sc = S.scores;
-  const pronItems = [];
+  // 교정 단계에서 발음이 약했던 단어를 모두 모음 (처음 녹음과 따라 말한 녹음 둘 다 반영)
+  const pronMap = new Map();
   S.pron.forEach(p => {
-    const r = p.after || p.first; if (!r) return;
-    r.words.filter(w => w.score < 80).forEach(w => pronItems.push({ word: w.word, ipa: w.us_ipa, score: w.score, tip: w.issue_ko }));
+    ['first', 'after'].forEach(k => {
+      const r = p[k]; if (!r) return;
+      r.words.forEach(w => {
+        const key = String(w.word).toLowerCase().replace(/[^\p{L}\p{N}']/gu, '');
+        if (!key) return;
+        const cur = pronMap.get(key) || { word: String(w.word).replace(/[.,!?;:"]+$/, ''), ipa: '', tip: '', first: null, score: null };
+        if (k === 'first') { cur.first = cur.first == null ? w.score : Math.min(cur.first, w.score); cur.score = cur.score == null ? w.score : Math.min(cur.score, w.score); }
+        else cur.score = w.score; // 따라 말한 뒤 점수가 최신 점수
+        if (w.us_ipa) cur.ipa = w.us_ipa;
+        if (w.issue_ko) cur.tip = w.issue_ko;
+        pronMap.set(key, cur);
+      });
+    });
   });
-  if (pronItems.length < 5) {
-    S.pron.forEach(p => { if (pronItems.length < 5 && (p.after || p.first)) pronItems.push({ word: p.sentence, ipa: '', score: (p.after || p.first).overall, tip: (p.after || p.first).intonation_ko }); });
-  }
+  let pronItems = [...pronMap.values()]
+    .filter(x => (x.first ?? x.score) < 80 || x.score < 80)
+    .sort((x, y) => (x.first ?? x.score) - (y.first ?? y.score))
+    .slice(0, 10)
+    .map(x => ({ word: x.word, ipa: x.ipa, score: x.score, first: x.first != null && x.first !== x.score ? x.first : null, tip: x.tip }));
+  // 억양: 연습한 문장별 전체 점수와 억양 팁
+  const intoItems = S.pron.filter(p => p.after || p.first)
+    .map(p => ({ sentence: p.sentence, score: (p.after || p.first).overall, first: p.after ? p.first.overall : null, tip: (p.after || p.first).intonation_ko }));
   const rec = {
     id: Date.now().toString(36),
     date: new Date().toISOString(),
@@ -1517,7 +1568,8 @@ function finishSession() {
     items: {
       grammar: S.fix.grammar.slice(0, 5).map(g => ({ from: g.original, to: g.corrected, why: g.reason_ko })),
       vocab: S.fix.vocabulary.slice(0, 5).map(v => ({ expr: v.expression, ko: v.meaning_ko, ex: v.example_en_us })),
-      pron: pronItems.slice(0, 5)
+      pron: pronItems.slice(0, 10),
+      intonation: intoItems
     },
     transcript: S.turns.map(t => ({ role: t.role, text: t.text }))
   };
@@ -1578,9 +1630,13 @@ ${rows(r.items.grammar, g => `<tr><td class="from">${esc(g.from)}</td><td class=
 <table><thead><tr><th style="width:30%">Expression</th><th style="width:25%">Meaning</th><th>Example</th></tr></thead><tbody>
 ${rows(r.items.vocab, v => `<tr><td class="to">${esc(v.expr)}</td><td>${esc(v.ko)}</td><td>${esc(v.ex || '')}</td></tr>`)}
 </tbody></table>
-<h2>Today's Pronunciation &amp; Intonation</h2>
+<h2>Today's Pronunciation</h2>
 <table><thead><tr><th style="width:36%">Word / sentence</th><th style="width:22%">Pronunciation · score</th><th>Tip</th></tr></thead><tbody>
-${rows(r.items.pron, p => `<tr><td class="to">${esc(p.word)}</td><td>${esc(p.ipa || '')} · ${p.score} pts</td><td>${esc(p.tip || '')}</td></tr>`)}
+${rows(r.items.pron, p => `<tr><td class="to">${esc(p.word)}</td><td>${esc(p.ipa || '')} · ${p.first != null ? `${p.first} pts → ` : ''}${p.score} pts</td><td>${esc(p.tip || '')}</td></tr>`)}
+</tbody></table>
+<h2>Today's Intonation</h2>
+<table><thead><tr><th style="width:42%">Sentence</th><th style="width:22%">Score (first → after shadowing)</th><th>Intonation tip</th></tr></thead><tbody>
+${rows(r.items.intonation || [], p => `<tr><td class="to">${esc(p.sentence)}</td><td>${p.first != null ? `${p.first} pts → ` : ''}${p.score} pts</td><td>${esc(p.tip || '')}</td></tr>`)}
 </tbody></table>
 ${r.transcript && r.transcript.length ? `<h2>Conversation</h2><div class="chat">${r.transcript.map(t => `<p class="${t.role}"><span class="who">${t.role === 'ai' ? 'Minji' : 'Me'}</span>${esc(t.text)}</p>`).join('')}</div>` : ''}
 <footer>Korean Coach PC · personal learning report</footer>
@@ -1613,8 +1669,10 @@ function reportText(r) {
   if (!r.items.grammar.length) L.push('- No major mistakes');
   L.push('', "■ Today's Vocabulary");
   r.items.vocab.forEach((v, i) => L.push(`${i + 1}. ${v.expr} — ${v.ko}${v.ex ? ` / ${v.ex}` : ''}`));
-  L.push('', "■ Today's Pronunciation & Intonation");
-  r.items.pron.forEach((p, i) => L.push(`${i + 1}. ${p.word} ${p.ipa} (${p.score} pts) ${p.tip || ''}`.trim()));
+  L.push('', "■ Today's Pronunciation");
+  r.items.pron.forEach((p, i) => L.push(`${i + 1}. ${p.word} ${p.ipa} (${p.first != null ? `${p.first} pts → ` : ''}${p.score} pts) ${p.tip || ''}`.trim()));
+  L.push('', "■ Today's Intonation");
+  (r.items.intonation || []).forEach((p, i) => L.push(`${i + 1}. ${p.sentence} (${p.first != null ? `${p.first} pts → ` : ''}${p.score} pts) ${p.tip || ''}`.trim()));
   return L.join('\n');
 }
 
@@ -1627,7 +1685,8 @@ function viewResult(root) {
   const lists = {
     grammar: r.items.grammar.map(g => `<li><div class="from">${esc(g.from)}</div><div class="to">→ ${esc(g.to)}</div>${g.why ? `<div class="small muted">${esc(g.why)}</div>` : ''}</li>`),
     vocab: r.items.vocab.map(v => `<li><div class="to">${esc(v.expr)} <span class="muted" style="font-weight:400">— ${esc(v.ko)}</span></div>${v.ex ? `<div class="small muted">${esc(v.ex)}</div>` : ''}</li>`),
-    pron: r.items.pron.map(p => `<li><div class="to">${esc(p.word)} <span class="muted" style="font-weight:400">${esc(p.ipa)} · ${p.score} pts</span></div>${p.tip ? `<div class="small muted">${esc(p.tip)}</div>` : ''}</li>`)
+    pron: r.items.pron.map(p => `<li><div class="to">${esc(p.word)} <span class="muted" style="font-weight:400">${esc(p.ipa)} · ${p.first != null ? `${p.first} pts → ` : ''}${p.score} pts</span></div>${p.tip ? `<div class="small muted">${esc(p.tip)}</div>` : ''}</li>`),
+    into: (r.items.intonation || []).map(p => `<li><div class="to">${esc(p.sentence)} <span class="muted" style="font-weight:400">· ${p.first != null ? `${p.first} pts → ` : ''}${p.score} pts</span></div>${p.tip ? `<div class="small muted">${esc(p.tip)}</div>` : ''}</li>`)
   };
   root.innerHTML = `
     <p class="muted" style="margin:0 0 10px">${fmtDate(r.date)} · ${esc(lv.name)} · ${esc(cat.name)} · ${r.chapterId.split('-').pop()}. ${esc(r.title)}</p>
@@ -1641,8 +1700,9 @@ function viewResult(root) {
           <button type="button" role="tab" data-rt="grammar" aria-selected="${tab === 'grammar'}">Grammar</button>
           <button type="button" role="tab" data-rt="vocab" aria-selected="${tab === 'vocab'}">Vocabulary</button>
           <button type="button" role="tab" data-rt="pron" aria-selected="${tab === 'pron'}">Pronunciation</button>
+          <button type="button" role="tab" data-rt="into" aria-selected="${tab === 'into'}">Intonation</button>
         </div>
-        <ul class="item-list">${lists[tab].join('') || '<li class="muted">No items this session.</li>'}</ul>
+        <ul class="item-list">${lists[tab].join('') || (tab === 'pron' && (r.items.intonation || []).length ? '<li class="muted">No weak words this time. 👍</li>' : '') || '<li class="muted">No items this session.</li>'}</ul>
       </section>
       <section class="card">
         <h2 style="font-size:17px;margin-bottom:10px">Report</h2>
