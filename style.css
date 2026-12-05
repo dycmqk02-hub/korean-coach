@@ -271,3 +271,4 @@ table.hist th { color: var(--sub); font-weight: 600; }
 /* Tagline beside the logo, and copyright line */
 .brand-sub { font-size: 14px; font-weight: 600; color: #C7D2FE; letter-spacing: .2px; margin-left: 4px; }
 .site-footer .copyright { margin-top: 6px; font-size: 12px; color: var(--sub); }
+.brand-sub { font-size: 15px; font-weight: 700; letter-spacing: 0.5px; }
