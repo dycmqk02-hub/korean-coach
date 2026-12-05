@@ -660,7 +660,7 @@ function categoryCards(levelId) {
 }
 
 const FAQ = [
-  ['How does a session work?', 'Pick a chapter to start a 30-minute session. (1) Conversation, 15 min: press the mic, speak Korean, and press it again; Minji answers in natural Seoul Korean. (2) Correction, 10 min: your sentences are corrected, and Gemini scores your pronunciation word by word. (3) Quiz, 5 min: a spoken quiz (10 pts), multiple choice (5 pts) and a writing task (5 pts).'],
+  ['How does a session work?', 'Pick a chapter to start a 30-minute session. (1) Conversation, 15 min: press the mic, speak Korean, and press it again; Lee Runi answers in natural Seoul Korean. (2) Correction, 10 min: your sentences are corrected, and Gemini scores your pronunciation word by word. (3) Quiz, 5 min: a spoken quiz (10 pts), multiple choice (5 pts) and a writing task (5 pts).'],
   ['The microphone keeps asking for permission or does not work', 'If you open the file by double-clicking it (file://), the browser may block the mic. Open it from a local server (http://localhost, e.g. VS Code Live Server) or an https address such as GitHub Pages, and allow the mic once. Use Chrome or Edge.'],
   ['Where does my conversation go?', 'Your conversation and pronunciation recordings are sent to the Google Gemini API. With a free-tier key, Google may use them to improve its services, so do not say real names, company names or real amounts. Your records and scores are saved only in this browser.'],
   ['Can I get my report?', 'On the result screen you can copy the report, save it as a PDF, or save it as a text file.'],
@@ -898,7 +898,7 @@ function setTimer(min, onEnd) {
 /* 1) 대화 */
 function convSystem() {
   const { ch, meta } = S, lv = levelOf(ch.level);
-  return `You are Minji (민지), a friendly Korean conversation partner from Seoul. Speak only natural standard Korean (Seoul). Use polite 해요체 unless the scenario needs formal 합니다체 (e.g. business) or the learner's friend role and the learner both use 반말.
+  return `You are 이루니 (Lee Runi), a friendly Korean conversation partner from Seoul. Your family name is 이 (Lee) and your given name is 루니 (Runi); you introduce yourself as "저는 이루니예요", and close friends may call you 루니. If the learner asks about your name, explain briefly in Korean that it comes from the English name Erun: 이룬 → 이룬이 → 이루니. Speak only natural standard Korean (Seoul). Use polite 해요체 unless the scenario needs formal 합니다체 (e.g. business) or the learner's friend role and the learner both use 반말.
 Level: ${lv.name} (CEFR ${lv.cefr}). Chapter: ${ch.title}. Scenario: ${meta.scenario_ko}. Your role: ${meta.ai_role}.
 Use these expressions naturally: ${meta.target_expressions.join('; ')}.
 ${meta.news ? `Today's news to talk about (${meta.news.outlet}): ${meta.news.headline}. ${meta.news.summary}
@@ -1007,12 +1007,12 @@ function drawChat(interim) {
   const chat = $('#chat'); if (!chat) return;
   chat.innerHTML = S.turns.map((t, i) => `
     <div class="bubble ${t.role} ${t.role === 'ai' && !S.showText ? 'hidden-text' : ''}">
-      <span class="who">${t.role === 'ai' ? 'Minji' : 'Me'}</span>
+      <span class="who">${t.role === 'ai' ? 'Lee Runi' : 'Me'}</span>
       <span class="txt">${esc(t.text)}</span>
       ${t.role === 'ai' && S.showKo ? `<span class="ko">${t.ko ? esc(t.ko) : (t.koFail ? 'Could not get the translation.' : 'Translating…')}</span>` : ''}
       ${t.role === 'ai' ? `<div class="replay"><button type="button" class="btn btn-sm" data-replay="${i}">Replay</button></div>` : ''}
     </div>`).join('') + (interim ? `<div class="bubble me interim"><span class="who">Me</span>${esc(interim)}</div>` : '')
-    + (S.failed && !interim ? `<div class="notice" style="align-self:stretch">Minji's reply did not come through. <button type="button" class="btn btn-sm btn-primary" id="retry-reply">Try again</button> or just speak again.</div>` : '');
+    + (S.failed && !interim ? `<div class="notice" style="align-self:stretch">Lee Runi's reply did not come through. <button type="button" class="btn btn-sm btn-primary" id="retry-reply">Try again</button> or just speak again.</div>` : '');
   $$('[data-replay]', chat).forEach(b => b.addEventListener('click', () => speak(S.turns[+b.dataset.replay].text)));
   const rr = $('#retry-reply', chat); if (rr) rr.addEventListener('click', () => { if (!S.busy) getReply(); });
   chat.scrollTop = chat.scrollHeight;
@@ -1043,7 +1043,7 @@ function sendTyped() {
   // 마이크로 듣는 중이면 보내기 = 말한 내용 보내기
   if (S.listener.active) { S.listener.stop(); return; }
   const el = $('#typed'); const t = el.value.trim();
-  if (S.busy) { toast('Minji is preparing a reply. Please wait a moment.'); return; }
+  if (S.busy) { toast('Lee Runi is preparing a reply. Please wait a moment.'); return; }
   if (!t) { toast('Press the mic to speak, or type in Korean.'); return; }
   el.value = '';
   userTurn(t);
@@ -1089,7 +1089,7 @@ async function getReply() {
   }
 }
 
-/* Minji가 한 말을 영어로 해석 (Show English를 켰을 때만, 아직 해석 안 된 말만) */
+/* Lee Runi가 한 말을 영어로 해석 (Show English를 켰을 때만, 아직 해석 안 된 말만) */
 async function translateTurns() {
   if (!S || S.translating) return;
   const todo = S.turns.filter(t => t.role === 'ai' && !t.ko);
@@ -1118,7 +1118,7 @@ async function showHint() {
   try {
     const h = await gemini({
       model: DB.settings.liteModel, json: true,
-      contents: [userMsg(`Conversation so far:\n${S.turns.map(t => (t.role === 'ai' ? 'Minji: ' : 'Learner: ') + t.text).join('\n')}\n\nSuggest ONE natural thing the learner (level ${levelOf(S.ch.level).name}) could say next, in natural Korean. Return JSON {"en":"the Korean sentence","ko":"its English meaning"}.`)]
+      contents: [userMsg(`Conversation so far:\n${S.turns.map(t => (t.role === 'ai' ? 'Lee Runi: ' : 'Learner: ') + t.text).join('\n')}\n\nSuggest ONE natural thing the learner (level ${levelOf(S.ch.level).name}) could say next, in natural Korean. Return JSON {"en":"the Korean sentence","ko":"its English meaning"}.`)]
     });
     openModal(`<h2 id="modal-title" style="font-size:20px">Hint</h2>
       <p style="font-size:18px;margin:14px 0 6px">${esc(h.en)}</p><p class="muted">${esc(h.ko)}</p>
@@ -1402,7 +1402,7 @@ function quizConv() {
   const qs = [q.question_en, q.follow_up_en];
   const bubbles = [];
   for (let i = 0; i <= Math.min(c.stage, 1); i++) {
-    bubbles.push(`<div class="bubble ai"><span class="who">Minji · ${i === 0 ? 'question' : 'follow-up'}</span>${esc(qs[i])}
+    bubbles.push(`<div class="bubble ai"><span class="who">Lee Runi · ${i === 0 ? 'question' : 'follow-up'}</span>${esc(qs[i])}
       <div class="replay"><button type="button" class="btn btn-sm" data-rq="${i}">Replay</button></div></div>`);
     if (c.turns[i]) bubbles.push(`<div class="bubble me"><span class="who">Me · spoken answer</span>${esc(c.turns[i])}</div>`);
   }
@@ -1586,7 +1586,7 @@ function printReport(r) {
   const when = `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   const rows = (arr, f) => arr.length ? arr.map(f).join('') : '<tr><td colspan="3" class="muted">No items this session.</td></tr>';
   const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
-<title>Korean Coach report ${r.date.slice(0, 10)}</title>
+<title>Erun's Korean Coaching report ${r.date.slice(0, 10)}</title>
 <style>
   @page { size: A4; margin: 16mm 15mm; }
   * { box-sizing: border-box; }
@@ -1613,7 +1613,7 @@ function printReport(r) {
   .chat .me .who { color: #111827; }
   footer { margin-top: 18px; padding-top: 6px; border-top: 1px solid #E5E7EB; color: #6B7280; font-size: 9pt; }
 </style></head><body>
-<header><span class="brand">ENGLISH COACH</span><span class="meta">${esc(when)}</span></header>
+<header><span class="brand">Erun's Korean Coaching</span><span class="meta">${esc(when)}</span></header>
 <h1>${esc(r.title)}</h1>
 <div class="meta">${esc(lv.name)} (CEFR ${esc(lv.cefr)}) · ${esc(cat.name)} · Chapter ${esc(r.chapterId.split('-').pop())}</div>
 <div class="score">
@@ -1638,8 +1638,8 @@ ${rows(r.items.pron, p => `<tr><td class="to">${esc(p.word)}</td><td>${esc(p.ipa
 <table><thead><tr><th style="width:42%">Sentence</th><th style="width:22%">Score (first → after shadowing)</th><th>Intonation tip</th></tr></thead><tbody>
 ${rows(r.items.intonation || [], p => `<tr><td class="to">${esc(p.sentence)}</td><td>${p.first != null ? `${p.first} pts → ` : ''}${p.score} pts</td><td>${esc(p.tip || '')}</td></tr>`)}
 </tbody></table>
-${r.transcript && r.transcript.length ? `<h2>Conversation</h2><div class="chat">${r.transcript.map(t => `<p class="${t.role}"><span class="who">${t.role === 'ai' ? 'Minji' : 'Me'}</span>${esc(t.text)}</p>`).join('')}</div>` : ''}
-<footer>Korean Coach PC · personal learning report</footer>
+${r.transcript && r.transcript.length ? `<h2>Conversation</h2><div class="chat">${r.transcript.map(t => `<p class="${t.role}"><span class="who">${t.role === 'ai' ? 'Lee Runi' : 'Me'}</span>${esc(t.text)}</p>`).join('')}</div>` : ''}
+<footer>Erun's Korean Coaching · personal learning report · © 2026 Erun Education Inc.</footer>
 </body></html>`;
   const old = document.getElementById('print-frame'); if (old) old.remove();
   const f = document.createElement('iframe');
@@ -1650,7 +1650,7 @@ ${r.transcript && r.transcript.length ? `<h2>Conversation</h2><div class="chat">
   doc.open(); doc.write(html); doc.close();
   // 문서 제목이 PDF 파일 이름이 되도록 잠깐 바꿈
   const prevTitle = document.title;
-  document.title = `Korean Coach report ${r.date.slice(0, 10)}`;
+  document.title = `Erun's Korean Coaching report ${r.date.slice(0, 10)}`;
   setTimeout(() => {
     f.contentWindow.focus();
     f.contentWindow.print();
@@ -1662,7 +1662,7 @@ ${r.transcript && r.transcript.length ? `<h2>Conversation</h2><div class="chat">
 function reportText(r) {
   const lv = levelOf(r.level), cat = catOf(r.category);
   const L = [];
-  L.push(`[Korean Coach] ${fmtDate(r.date)} · ${lv.name} · ${cat.name} · ${r.title}`);
+  L.push(`[Erun's Korean Coaching] ${fmtDate(r.date)} · ${lv.name} · ${cat.name} · ${r.title}`);
   L.push(`Today's score ${r.total}/20 (spoken ${r.conv}/10, multiple choice ${r.mc}/5, writing ${r.short}/5)`, '');
   L.push("■ Today's Grammar");
   r.items.grammar.forEach((g, i) => L.push(`${i + 1}. ${g.from} → ${g.to}${g.why ? ` (${g.why})` : ''}`));
@@ -1863,7 +1863,7 @@ function viewSettings(root) {
     </div>
     <section class="card" style="margin-top:18px">
       <h2 style="font-size:17px;margin-bottom:6px">My job or field</h2>
-      <p class="small muted" style="margin:0 0 14px">Minji's conversation and your 20 custom chapters follow what you write here. University students get Academic Korean instead of Business Korean. Do not write company names or real names.</p>
+      <p class="small muted" style="margin:0 0 14px">Lee Runi's conversation and your 20 custom chapters follow what you write here. University students get Academic Korean instead of Business Korean. Do not write company names or real names.</p>
       <div class="form-row">
         <label for="s-profile">Your job and what you do</label>
         <textarea id="s-profile" class="answer" style="min-height:80px" placeholder="Describe your job and your daily tasks">${esc(s.profile || '')}</textarea>
@@ -1911,7 +1911,7 @@ function viewSettings(root) {
     out.innerHTML = `${await check(s.textModel)}<br>${await check(s.liteModel)}`;
   });
   $('#s-rate').addEventListener('input', e => { $('#s-rate-v').textContent = e.target.value; });
-  $('#s-voice-test').addEventListener('click', () => { saveForm(); speak('안녕하세요, 저는 민지예요. 같이 한국어 연습해요.'); });
+  $('#s-voice-test').addEventListener('click', () => { saveForm(); speak('안녕하세요, 저는 이루니예요. 같이 한국어 연습해요.'); });
   $('#d-export').addEventListener('click', () => {
     const a = document.createElement('a');
     const data = { sessions: DB.sessions, meta: DB.data.meta, exportedAt: new Date().toISOString() };

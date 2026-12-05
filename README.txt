@@ -1,4 +1,4 @@
-Korean Coach — PC version
+Erun's Korean Coaching — PC version
 =========================
 
 A 30-minute Korean speaking coach for adult learners (18+).
@@ -44,3 +44,5 @@ Privacy
   to improve its services, so do not say real names, company names or real amounts.
 - Records and your API key are saved only in this browser. Use Settings › Export records to back them up.
 - This app is for adults 18 and over (Gemini API terms).
+
+Copyright © 2026 Erun Education Inc. All rights reserved.
